@@ -16,10 +16,10 @@ class AudioRecorderRepositoryImpl(
     override fun start(fileName: String): File {
         val dir = File(context.filesDir, "recordings")
         if (!dir.exists()) dir.mkdirs()
+        // 분석에 실패한 뒤 앱이 종료되면 녹음이 남는다. 새로 녹음하면 더 쓰지 않으므로 지운다
+        dir.listFiles()?.forEach { it.delete() }
 
-        val file = File(dir, "$fileName.m4a").apply {
-            if (exists()) delete()
-        }
+        val file = File(dir, "$fileName.m4a")
         outputFile = file
 
         recorder = newRecorder().apply {

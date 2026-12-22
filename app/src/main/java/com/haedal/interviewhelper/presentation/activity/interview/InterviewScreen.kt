@@ -146,7 +146,7 @@ fun ControlPanel(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "약 3~5분 정도 소요될 수 있으니\n잠시만 기다려 주세요.",
+                            text = "약 1~2분 정도 소요될 수 있으니\n잠시만 기다려 주세요.",
                             style = MaterialTheme.typography.bodyMedium.copy(color = Color.Gray),
                             textAlign = TextAlign.Center
                         )
