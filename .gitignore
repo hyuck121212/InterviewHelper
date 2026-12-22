@@ -35,6 +35,7 @@ venv/
 *.wav
 *.m4a
 *.mp4
+!docs/demo.mp4
 ml/runs/
 
 .DS_Store
