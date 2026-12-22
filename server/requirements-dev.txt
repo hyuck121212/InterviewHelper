@@ -1,5 +1,5 @@
 -r requirements.txt
-pytest
-httpx
-scikit-learn
-matplotlib
+pytest==9.2.0
+httpx==0.29.0
+scikit-learn==1.9.1
+matplotlib==3.11.2

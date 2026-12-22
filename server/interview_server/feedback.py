@@ -39,13 +39,16 @@ def build_user_prompt(question: str, results: list[ResultItem]) -> str:
     return f"면접 질문: {question or '(전달되지 않음)'}\n\n<answer>\n" + "\n".join(lines) + "\n</answer>"
 
 
-FILLERS = re.compile(r"(?<![가-힣])(음+|어+|그+|저기|뭐랄까|이제|약간|막)(?=[\s,.…]|$)")
+# '그 과정', '약간의 차이'처럼 정상적인 쓰임이 있는 말은 쉼표나 말줄임이 뒤따를 때만 센다
+FILLERS = re.compile(r"(?<![가-힣])(음+|어+)(?=[\s,.…]|$)|(?<![가-힣])(그+|저기|뭐랄까|이제|약간|막)(?=[,…]|\.\.)")
+DID = re.compile(r"[했였었았났렸꿨웠갔왔됐](습니다|어요|고|으며|는데)")
+OUTCOME = re.compile(r"\d|절반|두 배|퍼센트|줄였|늘렸|높였|개선|향상|완성|수상|해결")
 POSITIVE = {"중립", "차분함", "기쁨"}
 STAR_HINTS = {
     "Situation(상황)": r"당시|때|에서|동안|프로젝트|학교|대학|동아리|팀",
     "Task(과제)": r"목표|과제|문제|역할|맡|해야",
     "Action(행동)": r"개발|구현|설계|분석|제안|해결|진행|시도|주도|만들|했습니다",
-    "Result(결과)": r"\d|결과|성과|향상|개선|완성|수상|배웠|배울|느꼈|성장",
+    "Result(결과)": r"\d|결과|성과|향상|개선|완성|수상|배웠|느꼈|절반|줄였|늘렸|높였",
 }
 
 
@@ -53,7 +56,7 @@ def rule_based_feedback(question: str, results: list[ResultItem]) -> str:
     text = " ".join(r.sentence for r in results)
     spoken = sum(max(0.1, r.end - r.start) for r in results)
     rate = len(re.findall(r"[가-힣]", text)) / spoken
-    fillers = [m.group(1) for m in FILLERS.finditer(text)]
+    fillers = [m.group(0) for m in FILLERS.finditer(text)]
     tops = [r.emotions[0].label for r in results if r.emotions]
     main = max(set(tops), key=tops.count) if tops else "중립"
 
@@ -90,9 +93,12 @@ def rule_based_feedback(question: str, results: list[ResultItem]) -> str:
         issues.append(f"군더더기 표현이 {len(fillers)}번 나왔습니다({', '.join(sorted(set(fillers)))}). 짧은 침묵으로 바꿔 보세요.")
     out += [f"{i}. {s}" for i, s in enumerate(issues[:4], 1)] or ["- 길이나 말투에서 두드러지게 어색한 문장은 없었습니다."]
 
-    good = [r for r in results if re.search(STAR_HINTS["Action(행동)"] + r"|\d", r.sentence) and len(r.sentence) < 70]
+    good = [r for r in results if DID.search(r.sentence) and len(r.sentence) < 70]
+    good.sort(key=lambda r: not OUTCOME.search(r.sentence))  # 결과가 담긴 문장을 먼저
     out += ["", "칭찬할 만한 문장:"]
-    out += [f'- "{r.sentence}"\n  직접 한 일이나 구체적인 내용이 드러납니다.' for r in good[:2]] or [
+    out += [f'- "{r.sentence}"\n  '
+        + ("행동과 결과가 함께 드러나 설득력이 있습니다." if OUTCOME.search(r.sentence) else "직접 한 일이 드러납니다. 결과를 덧붙이면 더 좋습니다.")
+        for r in good[:2]] or [
         "- 직접 한 행동이나 수치가 담긴 문장을 하나 이상 넣으면 설득력이 높아집니다."
     ]
     missing = [k for k, pat in STAR_HINTS.items() if not re.search(pat, text)]
@@ -100,7 +106,7 @@ def rule_based_feedback(question: str, results: list[ResultItem]) -> str:
     out.append(
         f"- STAR 구성 중 {', '.join(missing)}에 해당하는 표현을 찾지 못했습니다. 이 부분을 한 문장씩 보완해 보세요."
         if missing
-        else "- 상황, 과제, 행동, 결과에 해당하는 표현이 모두 있습니다. 결과를 수치로 제시하면 더 좋습니다."
+        else "- 상황, 과제, 행동, 결과에 해당하는 표현이 모두 있습니다. 가장 자신 있는 결과를 답변 앞부분에서 먼저 말해 보세요."
     )
     return "\n".join(out)
 

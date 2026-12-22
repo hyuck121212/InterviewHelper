@@ -20,14 +20,14 @@ def _block(c_in: int, c_out: int, dropout: float) -> nn.Sequential:
         nn.BatchNorm2d(c_out),
         nn.ELU(),
         nn.MaxPool2d(2),
-        nn.Dropout2d(dropout),
+        nn.Dropout(dropout),
     )
 
 
 class CNNLSTM(nn.Module):
     TIME_STRIDE = 8  # MaxPool2d(2) 세 번
 
-    def __init__(self, channels=(16, 48, 96), hidden: int = 96, dropout: float = 0.2, head_dropout: float = 0.4):
+    def __init__(self, channels=(16, 48, 96), hidden: int = 96, dropout: float = 0.1, head_dropout: float = 0.3):
         super().__init__()
         c1, c2, c3 = channels
         self.config = dict(channels=list(channels), hidden=hidden, dropout=dropout, head_dropout=head_dropout)

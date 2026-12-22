@@ -161,6 +161,16 @@ def test_rule_feedback_sections_and_findings():
     assert "80자로 긴 문장" in fb and "군더더기 표현이 2번" in fb and "'불안'" in fb
 
 
+def test_rule_feedback_avoids_false_findings():
+    fb = rule_based_feedback(
+        "q",
+        [item("저는 도움이 되는 서비스를 만드는 개발자가 되고 싶습니다."), item("음, 그 과정에서 느린 문제를 분석하고 절반으로 줄였습니다.")],
+    )
+    assert "군더더기 표현이 1번" in fb  # '그 과정'은 군더더기가 아니다
+    praise = fb.split("칭찬할 만한 문장:")[1].split("강조하면")[0]
+    assert "절반으로" in praise and "싶습니다" not in praise
+
+
 def test_openai_failure_falls_back(monkeypatch):
     g = FeedbackGenerator(Settings(_env_file=None, openai_api_key=""))
 
