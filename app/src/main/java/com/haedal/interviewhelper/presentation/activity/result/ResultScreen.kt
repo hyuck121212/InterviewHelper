@@ -46,7 +46,8 @@ fun ResultScreen(
     question: String,
     resultList: List<ResultItem>,
     serverMessage: String,
-    feedback: String
+    feedback: String,
+    feedbackSource: String = "openai"
 ) {
     val context = LocalContext.current
 
@@ -132,7 +133,8 @@ fun ResultScreen(
                 // 4. ChatGPT 피드백 카드
                 item {
                     Spacer(modifier = Modifier.height(10.dp))
-                    SectionTitle("ChatGPT 피드백")
+                    // 서버에 OpenAI 키가 없으면 규칙 기반 피드백이 온다
+                    SectionTitle(if (feedbackSource == "rule") "답변 피드백" else "ChatGPT 피드백")
                     Spacer(modifier = Modifier.height(8.dp))
                     Card(
                         shape = RoundedCornerShape(12.dp),
@@ -181,7 +183,7 @@ fun ResultScreenPreview() {
         ResultItem(
             sentence = "저는 꼼꼼한 성격입니다.",
             emotions = listOf(
-                Emotion("신뢰", 0.82f),
+                Emotion("차분함", 0.82f),
                 Emotion("기쁨", 0.65f),
                 Emotion("놀람", 0.30f)
             )
@@ -190,7 +192,7 @@ fun ResultScreenPreview() {
             sentence = "협업이 중요한 이유는 소통이라고 생각합니다.",
             emotions = listOf(
                 Emotion("기쁨", 0.78f),
-                Emotion("신뢰", 0.62f),
+                Emotion("차분함", 0.62f),
                 Emotion("슬픔", 0.20f)
             )
         )

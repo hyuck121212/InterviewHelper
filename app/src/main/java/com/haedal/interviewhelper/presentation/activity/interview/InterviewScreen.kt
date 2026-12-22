@@ -28,14 +28,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.haedal.interviewhelper.presentation.theme.*
 import com.haedal.interviewhelper.presentation.viewmodel.InterviewViewModel
 import com.haedal.interviewhelper.presentation.viewmodel.ResultState
-import kotlin.math.log10
 import kotlin.math.pow
 
 @SuppressLint("MissingPermission")
 @Composable
 fun InterviewScreen(
     question: String,
-    userName: String,
     isRecording: Boolean,                   //현재 녹음 중인지 표시 \
     elapsed: Int,
     frequencies: List<Float>,               //주파수 받아서 오디오 바 표시
@@ -192,21 +190,11 @@ fun TimerDisplay(elapsed: Int) {
 @Composable
 fun FrequencyVisualizer(frequencies: List<Float>) {
     val maxHeight = 80.dp
-    val maxBars = 32
 
-    // 1. dB 변환 및 클램핑 (0~60dB 기준)
-    val dbList = frequencies.map {
-        val db = 20 * log10(it + 1e-6f)
-        db.coerceIn(-30f, 60f) // max = 60dB
-    }
+    // frequencies 는 이미 dB 값이다. -40~30dB 를 0~1 로 바꾸고 최소 4dp 를 보장한다
+    // (기존에는 dB 에 log10 을 한 번 더 적용해 음수 입력이 NaN 이 되었다)
+    val heights = frequencies.map { barLevel(it) }.map { (it * maxHeight.value).coerceAtLeast(4f) }
 
-    // 2. 정규화 (0.0 ~ 1.0) 후 감도 조절
-    val normalized = dbList.map { (it / 60f).pow(0.8f) }
-
-    // 3. 시각화: 최소 1칸 보장
-    val heights = normalized.map { (it * maxHeight.value).coerceAtLeast(4f) }
-
-    // 4. UI 출력
     Row(
         modifier = Modifier
             .height(maxHeight)
@@ -224,3 +212,5 @@ fun FrequencyVisualizer(frequencies: List<Float>) {
         }
     }
 }
+
+internal fun barLevel(db: Float): Float = ((db + 40f) / 70f).coerceIn(0f, 1f).pow(0.8f)

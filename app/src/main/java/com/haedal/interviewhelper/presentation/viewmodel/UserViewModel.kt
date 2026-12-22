@@ -6,91 +6,87 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import com.google.firebase.auth.AuthCredential
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.FirebaseDatabase
+import androidx.lifecycle.viewModelScope
 import com.haedal.interviewhelper.data.local.FeedbackResult
-import com.haedal.interviewhelper.domain.model.UserData
+import com.haedal.interviewhelper.domain.repository.AuthRepository
+import com.haedal.interviewhelper.domain.repository.ContentRepository
+import com.haedal.interviewhelper.domain.repository.RecordRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+private const val TAG = "UserViewModel"
+
 @HiltViewModel
-open class UserViewModel @Inject constructor(
-    private val fbAuth: FirebaseAuth,
-    private val fbDb: FirebaseDatabase
+class UserViewModel @Inject constructor(
+    private val auth: AuthRepository,
+    private val records: RecordRepository,
+    private val contents: ContentRepository
 ) : ViewModel() {
 
-    open var loginResult by mutableStateOf<Result<Unit>?>(null)
+    var loginResult by mutableStateOf<Result<Unit>?>(null)
+        private set
     var signUpResult by mutableStateOf<Result<Unit>?>(null)
+        private set
+    var isBusy by mutableStateOf(false)
+        private set
 
-    private val dbRef = fbDb.getReference("users")
+    val supportsGoogle: Boolean get() = auth.supportsGoogle
+    val isLoggedIn: Boolean get() = auth.isLoggedIn
 
     fun login(email: String, password: String) {
-        fbAuth.signInWithEmailAndPassword(email, password)
-            .addOnCompleteListener { task ->
-                loginResult = if (task.isSuccessful) Result.success(Unit)
-                else Result.failure(task.exception ?: Exception("로그인 실패"))
-            }
+        val error = validate(email, password)
+        if (error != null) {
+            loginResult = Result.failure(IllegalArgumentException(error))
+            return
+        }
+        submit({ loginResult = it }) { auth.login(email, password) }
     }
 
-    fun signUp(email: String, password: String, name: String) {
-        fbAuth.createUserWithEmailAndPassword(email, password)
-            .addOnSuccessListener { result ->
-                val uid = result.user?.uid ?: return@addOnSuccessListener
-                val user = UserData(email = email, name = name)
-                dbRef.child(uid).setValue(user)
-                signUpResult = Result.success(Unit)
-            }
-            .addOnFailureListener {
-                signUpResult = Result.failure(it)
-            }
+    fun signUp(email: String, password: String, confirm: String, name: String) {
+        val error = when {
+            name.isBlank() -> "이름을 입력해 주세요."
+            else -> validate(email, password)
+                ?: "비밀번호가 일치하지 않습니다.".takeIf { password != confirm }
+        }
+        if (error != null) {
+            signUpResult = Result.failure(IllegalArgumentException(error))
+            return
+        }
+        submit({ signUpResult = it }) { auth.signUp(email, password, name) }
     }
 
-    fun signInWithGoogleCredential(credential: AuthCredential, onSuccess: () -> Unit) {
-        fbAuth.signInWithCredential(credential)
-            .addOnSuccessListener {
-                loginResult = Result.success(Unit)
-            }
-            .addOnFailureListener {
-                loginResult = Result.failure(it)
-            }
+    fun signInWithGoogle(idToken: String, name: String, email: String) =
+        submit({ loginResult = it; signUpResult = it }) { auth.signInWithGoogle(idToken, name, email) }
+
+    fun onGoogleError(message: String) {
+        val failure = Result.failure<Unit>(IllegalStateException(message))
+        loginResult = failure
+        signUpResult = failure
     }
 
-    fun signUpWithGoogleCredential(credential: AuthCredential, name: String, email: String, onSuccess: () -> Unit) {
-        fbAuth.signInWithCredential(credential)
-            .addOnSuccessListener { result ->
-                val uid = result.user?.uid ?: return@addOnSuccessListener
-                val user = UserData(email = email, name = name)
-                dbRef.child(uid).setValue(user)
-                signUpResult = Result.success(Unit)
+    private fun submit(publish: (Result<Unit>) -> Unit, action: suspend () -> Unit) {
+        if (isBusy) return
+        isBusy = true
+        viewModelScope.launch {
+            try {
+                action()
+                publish(Result.success(Unit))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                publish(Result.failure(e))
+            } finally {
+                isBusy = false
             }
-            .addOnFailureListener {
-                signUpResult = Result.failure(it)
-            }
-    }
-
-    suspend fun loadUserName(): String {
-        val uid = fbAuth.currentUser?.uid ?: return "사용자"
-        val snapshot = dbRef.child(uid).child("name").get().await()
-        return snapshot.getValue(String::class.java) ?: "사용자"
-    }
-
-    suspend fun loadUserFeedbacks(): List<Pair<String, String>> {
-        val uid = fbAuth.currentUser?.uid ?: return emptyList()
-        val snapshot = dbRef.child(uid).child("feedbacks").get().await()
-
-        return snapshot.children.mapNotNull { snap ->
-            val question = snap.child("question").getValue(String::class.java)
-            val feedback = snap.child("feedback").getValue(String::class.java)
-            if (question != null && feedback != null) question to feedback else null
         }
     }
 
-    var isLoggedIn by mutableStateOf(false)
-        private set
-    fun checkLoginStatus() {
-        isLoggedIn = FirebaseAuth.getInstance().currentUser != null
+    private fun validate(email: String, password: String): String? = when {
+        !EMAIL.matches(email.trim()) -> "올바른 이메일을 입력해 주세요."
+        password.length < 6 -> "비밀번호는 6자 이상이어야 합니다."
+        else -> null
     }
 
     fun clearResults() {
@@ -98,85 +94,41 @@ open class UserViewModel @Inject constructor(
         signUpResult = null
     }
 
-    suspend fun saveResultToFirebase(result: FeedbackResult) :Boolean {
-        val uid = fbAuth.currentUser?.uid ?: return false
-        val timestamp = result.timestamp.toString()
+    fun signOut() = auth.signOut()
 
-        return try {
-            dbRef.child(uid).child("results")
-                .child(timestamp)
-                .setValue(result)
-                .await()
-            true
-        }
-        catch(e: Exception){
-            false
-        }
-    }
+    suspend fun loadUserName(): String = auth.userName()
+    suspend fun loadDailyQuestion(): String = contents.dailyQuestion()
+    suspend fun loadPopularQuestions(): List<Pair<String, String>> = contents.popularQuestions()
+    suspend fun loadContents(): List<Pair<String, String>> = contents.contents()
 
-
-    private val _recentQuestions = mutableStateOf<List<String>>(emptyList())
-    val recentQuestions: State<List<String>> = _recentQuestions
+    // ====== 연습 기록 ======
+    private val _recentResults = mutableStateOf<List<FeedbackResult>>(emptyList())
+    val recentResults: State<List<FeedbackResult>> = _recentResults
 
     // 결과 저장 시 또는 초기 로드 시 호출
-    suspend fun loadRecentQuestions() {
-        val uid = fbAuth.currentUser?.uid ?: return
-        try {
-            val snapshot = dbRef.child(uid).child("results").get().await()
-            val questions = snapshot.children.mapNotNull {
-                it.child("question").getValue(String::class.java)
-            }.reversed() // 최신순으로 정렬하고 싶다면 reversed 추가
-            _recentQuestions.value = questions
-        } catch (e: Exception) {
-            Log.e("UserViewModel", "loadRecentQuestions: ${e.message}")
-        }
+    suspend fun loadRecentResults() {
+        attempt("loadRecentResults") { _recentResults.value = records.recent() }
     }
 
-    suspend fun deleteResultByQuestion(targetQuestion: String): Boolean {
-        val uid = fbAuth.currentUser?.uid ?: return false
+    suspend fun saveResult(result: FeedbackResult): Boolean = attempt("saveResult") { records.save(result) }
 
-        val snapshot = dbRef
-            .child(uid)
-            .child("results")
-            .get()
-            .await()
-
-
-        for (child in snapshot.children) {
-            val question = child.child("question").getValue(String::class.java)
-            if (question == targetQuestion) {
-                dbRef
-                    .child(uid)
-                    .child("results")
-                    .child(child.key!!) // timestamp
-                    .removeValue()
-                    .await()
-                return true
-            }
-        }
-        return false
+    suspend fun deleteResult(timestamp: Long): Boolean {
+        val ok = attempt("deleteResult") { records.delete(timestamp) }
+        if (ok) loadRecentResults()
+        return ok
     }
 
-
-    /**
-     * 특정 질문에 해당하는 결과를 Firebase에서 비동기로 로드합니다.
-     * @param targetQuestion 검색하고자 하는 질문 텍스트
-     * @return FeedbackResult 객체 또는 null
-     */
-    suspend fun loadResultByQuestion(targetQuestion: String): FeedbackResult? {
-        val uid = fbAuth.currentUser?.uid ?: return null
-
-        return try {
-            val snapshot = dbRef.child(uid).child("results").get().await()
-
-            snapshot.children
-                .firstOrNull { it.child("question").getValue(String::class.java) == targetQuestion }
-                ?.getValue(FeedbackResult::class.java)
-        } catch (e: Exception) {
-            Log.e("UserViewModel", "loadResultByQuestion error: ${e.message}", e)
-            null
-        }
+    private suspend fun attempt(name: String, block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "$name: ${e.message}")
+        false
     }
 
-
+    private companion object {
+        val EMAIL = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")
+    }
 }

@@ -9,5 +9,6 @@ data class FeedbackResult(
     val resultList: List<ResultItem> = emptyList(),  // 기본값 추가
     val serverMessage: String = "",
     val feedback: String = "",
+    val feedbackSource: String = "",                 // "openai" 또는 "rule"
     val timestamp: Long = System.currentTimeMillis()
 )

@@ -2,9 +2,8 @@ package com.haedal.interviewhelper.data.repository
 
 import android.content.Context
 import android.media.MediaRecorder
-import com.haedal.interviewhelper.domain.repository.AudioRecorderRepository
 import android.os.Build
-import androidx.annotation.RequiresApi
+import com.haedal.interviewhelper.domain.repository.AudioRecorderRepository
 import java.io.File
 
 class AudioRecorderRepositoryImpl(
@@ -12,36 +11,45 @@ class AudioRecorderRepositoryImpl(
 ) : AudioRecorderRepository {
 
     private var recorder: MediaRecorder? = null
-    private lateinit var outputFile: File
+    private var outputFile: File? = null
 
-    @RequiresApi(Build.VERSION_CODES.S)
     override fun start(fileName: String): File {
         val dir = File(context.filesDir, "recordings")
         if (!dir.exists()) dir.mkdirs()
 
-        outputFile = File(dir, "$fileName.m4a").apply {
+        val file = File(dir, "$fileName.m4a").apply {
             if (exists()) delete()
         }
+        outputFile = file
 
-        recorder = MediaRecorder(context).apply {
+        recorder = newRecorder().apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            setOutputFile(outputFile.absolutePath)
+            // 지정하지 않으면 기기에 따라 8kHz 저음질로 녹음되어 전사와 감정 분석이 나빠진다
+            setAudioChannels(1)
+            setAudioSamplingRate(44_100)
+            setAudioEncodingBitRate(96_000)
+            setOutputFile(file.absolutePath)
 
             prepare()
             start()
         }
 
-        return outputFile
+        return file
     }
 
-    override fun stop(): File {
-        recorder?.apply {
-            stop()
-            release()
-        }
+    /** 너무 짧게 녹음해 저장된 데이터가 없으면 null 을 돌려준다. */
+    override fun stop(): File? {
+        val current = recorder ?: return null
         recorder = null
-        return outputFile
+        val ok = runCatching { current.stop() }.isSuccess
+        current.release()
+        if (!ok) outputFile?.delete()
+        return outputFile.takeIf { ok }
     }
+
+    @Suppress("DEPRECATION")
+    private fun newRecorder(): MediaRecorder =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
 }

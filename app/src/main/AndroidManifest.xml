@@ -3,13 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".InterviewHelperApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher_round"
@@ -17,17 +16,13 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.InterviewHelper"
-        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="31">
         <activity
             android:name=".presentation.activity.result.ResultActivity"
             android:exported="false"
             android:label="@string/title_activity_result"
             android:theme="@style/Theme.InterviewHelper" />
-
-        <meta-data
-            android:name="com.google.android.gms.auth.api.phone.SMS_CODE_AUTO_VERIFICATION"
-            android:value="true" />
 
         <activity
             android:name=".presentation.activity.interview.InterviewActivity"
@@ -56,7 +51,7 @@
         </activity>
         <activity
             android:name=".presentation.activity.MainActivity"
-            android:exported="true" />
+            android:exported="false" />
     </application>
 
 </manifest>

@@ -12,27 +12,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
 import com.haedal.interviewhelper.presentation.activity.result.ResultActivity
 import com.haedal.interviewhelper.presentation.theme.InterviewHelperTheme
 import com.haedal.interviewhelper.presentation.viewmodel.InterviewViewModel
 import com.haedal.interviewhelper.presentation.viewmodel.ResultState
-import com.haedal.interviewhelper.presentation.viewmodel.UserViewModel
+import com.haedal.interviewhelper.data.local.FeedbackResult
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import com.google.gson.Gson
 import com.haedal.interviewhelper.domain.helpfunction.moveActivity
 import com.haedal.interviewhelper.presentation.activity.home.HomeActivity
 
@@ -49,7 +47,6 @@ class InterviewActivity : ComponentActivity() {
 
     private val context: Context = this@InterviewActivity
     private val viewModel: InterviewViewModel by viewModels()
-    private val userViewModel: UserViewModel by viewModels()
     private val RECORD_AUDIO_REQUEST_CODE = 1001
     var question: String = ""
 
@@ -76,17 +73,13 @@ class InterviewActivity : ComponentActivity() {
 
         setContent {
             InterviewHelperTheme {
-                var userName by remember { mutableStateOf("사용자") }
-                LaunchedEffect(Unit) {
-                    userName = userViewModel.loadUserName()
-                }
-
                 val uploadState by viewModel.uploadState.collectAsState()
                 BackHandler {
                     if (uploadState is ResultState.Loading) {
                         Toast.makeText(this, "분석 중입니다. 잠시만 기다려주세요.", Toast.LENGTH_SHORT).show()
                     } else {
-                        // 홈 화면으로 이동
+                        // 녹음 중이면 버리고 홈 화면으로 이동
+                        viewModel.cancelRecording()
                         moveActivity<HomeActivity>(context = context, finishFlag = true)
                     }
                 }
@@ -94,10 +87,8 @@ class InterviewActivity : ComponentActivity() {
                 InterviewScreenContainer(
                     context = this@InterviewActivity,
                     question = question,
-                    userName = userName,
                     viewModel = viewModel,
-                    uploadState = uploadState,
-                    onError = { msg -> showToast(msg) }
+                    uploadState = uploadState
                 )
             }
         }
@@ -116,19 +107,18 @@ class InterviewActivity : ComponentActivity() {
                 when (state) {
                     is ResultState.Success -> {
                         showToast("수신 완료. 결과 화면으로 이동합니다.")
-                        val resultList = viewModel.uploadResult
-                        val message = viewModel.serverMessage
-                        val feedback = viewModel.analysisFeedback
 
                         //1초 기다리기
                         delay(1000)
 
-                        val intent = Intent(this@InterviewActivity, ResultActivity::class.java)
-                        intent.putExtra("question", question)
-                        intent.putExtra("result_json", Gson().toJson(resultList))
-                        intent.putExtra("server_message", message)
-                        intent.putExtra("analysis_feedback", feedback)
-                        intent.putExtra("save",true)
+                        val result = FeedbackResult(
+                            question = question,
+                            resultList = state.response.results,
+                            serverMessage = state.response.message,
+                            feedback = state.response.feedback,
+                            feedbackSource = state.response.feedbackSource
+                        )
+                        val intent = ResultActivity.intent(this@InterviewActivity, result, save = true)
                         val options = ActivityOptions.makeCustomAnimation(
                             this@InterviewActivity,
                             android.R.anim.fade_in,
@@ -137,7 +127,7 @@ class InterviewActivity : ComponentActivity() {
                         startActivity(intent, options.toBundle())
                         finish()
                     }
-                    is ResultState.Error -> showToast("업로드 실패: ${state.message}")
+                    is ResultState.Error -> {}  // 화면에서 안내한다
                     is ResultState.Loading -> showToast("업로드 중입니다...")
                     ResultState.Idle -> {}
                 }
@@ -153,39 +143,35 @@ class InterviewActivity : ComponentActivity() {
 fun InterviewScreenContainer(
     context: Context,
     question: String,
-    userName: String,
     viewModel: InterviewViewModel,
-    uploadState: ResultState,
-    onError: (String) -> Unit
+    uploadState: ResultState
 ) {
     val isRecording by remember { derivedStateOf { viewModel.isRecording } }
     val elapsed by remember { derivedStateOf { viewModel.elapsedTime } }
     val frequencies by remember { derivedStateOf { viewModel.frequencyBins } }
 
-    LaunchedEffect(Unit) {
-        if (ActivityCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            ) != PackageManager.PERMISSION_GRANTED
-        )
-        viewModel.startFrequencyAnalysis()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { viewModel.stopFrequencyAnalysis() }
-    }
-
     InterviewScreen(
         question = question,
-        userName = userName,
         isRecording = isRecording,
         elapsed = elapsed,
         frequencies = frequencies,
         uploadState = uploadState,         // ✅ 전달
-        onToggleRecording = {
-        if (uploadState !is ResultState.Loading) {
-            viewModel.toggleRecording(context = context, userName = userName, question = question)
-        }
-    }
+        onToggleRecording = { viewModel.toggleRecording(context = context, question = question) }
     )
+
+    if (uploadState is ResultState.Error) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissError() },
+            title = { Text("분석하지 못했습니다") },
+            text = { Text(uploadState.message) },
+            confirmButton = {
+                if (uploadState.canRetry) {
+                    TextButton(onClick = { viewModel.retryUpload(question) }) { Text("다시 시도") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissError() }) { Text("다시 녹음") }
+            }
+        )
+    }
 }

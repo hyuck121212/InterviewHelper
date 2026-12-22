@@ -33,9 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.firebase.auth.FirebaseAuth
-import com.google.gson.Gson
-import com.haedal.interviewhelper.domain.helpfunction.*
+import com.haedal.interviewhelper.data.local.FeedbackResult
+import com.haedal.interviewhelper.domain.helpfunction.moveActivity
 import com.haedal.interviewhelper.presentation.activity.auth.AuthActivity
 import com.haedal.interviewhelper.presentation.activity.interview.InterviewActivity
 import com.haedal.interviewhelper.presentation.activity.result.ResultActivity
@@ -43,9 +42,7 @@ import com.haedal.interviewhelper.presentation.theme.InterviewHelperTheme
 import com.haedal.interviewhelper.presentation.viewmodel.HomeViewModel
 import com.haedal.interviewhelper.presentation.viewmodel.UserViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class HomeActivity : ComponentActivity() {
@@ -57,7 +54,6 @@ class HomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         checkAudioPermission()
-        insertDummyDataForTestUser()
 
         setContent {
             InterviewHelperTheme {
@@ -72,23 +68,20 @@ class HomeActivity : ComponentActivity() {
                         finish()
                     },
                     onLogout = {
-                        FirebaseAuth.getInstance().signOut()
+                        userViewModel.signOut()
                         moveActivity<AuthActivity>(context = this, finishFlag = true)
                     },
-                    onDeleteQuestion = { question ->
+                    onDeleteQuestion = { timestamp ->
                         lifecycleScope.launch {
-                            val success = userViewModel.deleteResultByQuestion(question)
-                            if (success) {
-                                Toast.makeText(this@HomeActivity, "삭제 완료", Toast.LENGTH_SHORT).show()
-                                userViewModel.loadRecentQuestions()
-                            } else {
-                                Toast.makeText(this@HomeActivity, "삭제 실패", Toast.LENGTH_SHORT).show()
-                            }
+                            val success = userViewModel.deleteResult(timestamp)
+                            Toast.makeText(
+                                this@HomeActivity,
+                                if (success) "삭제 완료" else "삭제 실패",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     },
-                    onShowQuestion = { question ->
-                        openResultActivityByQuestion(question)
-                    }
+                    onShowQuestion = { result -> openResultActivity(result) }
                 )
             }
         }
@@ -115,31 +108,13 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    private fun openResultActivityByQuestion(question: String) {
-        lifecycleScope.launch {
-            try {
-                val result = userViewModel.loadResultByQuestion(question)
-                if (result != null) {
-                    val intent = Intent(this@HomeActivity, ResultActivity::class.java).apply {
-                        putExtra("question", result.question)
-                        putExtra("result_json", Gson().toJson(result.resultList))
-                        putExtra("server_message", result.serverMessage)
-                        putExtra("analysis_feedback", result.feedback)
-                        putExtra("save", false)
-                    }
-                    val options = ActivityOptions.makeCustomAnimation(
-                        this@HomeActivity,
-                        android.R.anim.fade_in,
-                        android.R.anim.fade_out
-                    )
-                    startActivity(intent, options.toBundle())
-                } else {
-                    Toast.makeText(this@HomeActivity, "결과가 없습니다.", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this@HomeActivity, "오류 발생: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
-        }
+    private fun openResultActivity(result: FeedbackResult) {
+        val options = ActivityOptions.makeCustomAnimation(
+            this,
+            android.R.anim.fade_in,
+            android.R.anim.fade_out
+        )
+        startActivity(ResultActivity.intent(this, result, save = false), options.toBundle())
     }
 }
 
@@ -149,22 +124,22 @@ fun HomeScreenContainer(
     userViewModel: UserViewModel,
     onStartInterview: (String) -> Unit,
     onLogout: () -> Unit,
-    onDeleteQuestion: (String) -> Unit,
-    onShowQuestion: (String) -> Unit
+    onDeleteQuestion: (Long) -> Unit,
+    onShowQuestion: (FeedbackResult) -> Unit
 ) {
     var isLoading by remember { mutableStateOf(true) }
     var userName by remember { mutableStateOf("사용자") }
     var dailyQuestion by remember { mutableStateOf("") }
     var questionList by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     var contentList by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
-    val recentQuestions by userViewModel.recentQuestions
+    val recentResults by userViewModel.recentResults
 
     LaunchedEffect(Unit) {
         userName = userViewModel.loadUserName()
-        dailyQuestion = loadDailyQuestion()
-        questionList = loadPopularQuestions()
-        contentList = loadGlobalContents()
-        userViewModel.loadRecentQuestions()
+        dailyQuestion = userViewModel.loadDailyQuestion()
+        questionList = userViewModel.loadPopularQuestions()
+        contentList = userViewModel.loadContents()
+        userViewModel.loadRecentResults()
         isLoading = false
     }
 
@@ -190,7 +165,7 @@ fun HomeScreenContainer(
             questionList = questionList,
             dailyQuestion = dailyQuestion,
             contentList = contentList,
-            recentQuestions = recentQuestions,
+            recentResults = recentResults,
             onStartInterview = onStartInterview,
             onLogout = onLogout,
             onDeleteQuestion = onDeleteQuestion,
@@ -199,4 +174,3 @@ fun HomeScreenContainer(
         )
     }
 }
-

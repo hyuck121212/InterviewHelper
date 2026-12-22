@@ -28,7 +28,6 @@ class OnboardingActivity : ComponentActivity() {
         enableEdgeToEdge()
         Log.d(TAG, "entry-onboardingScreen")
 
-        userViewModel.checkLoginStatus()
         if (userViewModel.isLoggedIn) {
             moveActivity<HomeActivity>(context = this, finishFlag = true)
         } else {
@@ -40,5 +39,3 @@ class OnboardingActivity : ComponentActivity() {
         }
     }
 }
-
-

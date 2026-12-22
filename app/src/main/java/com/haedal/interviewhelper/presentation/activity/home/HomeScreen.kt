@@ -3,7 +3,7 @@
 package com.haedal.interviewhelper.presentation.activity.home
 
 
-import android.widget.Toast
+import android.speech.tts.TextToSpeech
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -32,16 +33,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.haedal.interviewhelper.data.local.DefaultContents
+import com.haedal.interviewhelper.data.local.FeedbackResult
 import com.haedal.interviewhelper.domain.helpfunction.vibrate
 import com.haedal.interviewhelper.presentation.theme.Color04
 import com.haedal.interviewhelper.presentation.theme.InterviewHelperTheme
 import com.haedal.interviewhelper.presentation.theme.White
 import com.haedal.interviewhelper.presentation.viewmodel.HomeViewModel
-import com.haedal.interviewhelper.presentation.viewmodel.UserViewModel
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -51,14 +52,18 @@ fun HomeScreen(
     dailyQuestion: String = "",
     questionList: List<Pair<String, String>>,
     contentList: List<Pair<String, String>>,
-    recentQuestions: List<String>,
-    onDeleteQuestion: (String) -> Unit,
-    onShowQuestion: (String) -> Unit,
+    recentResults: List<FeedbackResult>,
+    onDeleteQuestion: (Long) -> Unit,
+    onShowQuestion: (FeedbackResult) -> Unit,
     homeViewModel: HomeViewModel
 ) {
     val selected = homeViewModel.selectedQuestion
     val context = LocalContext.current
+    var openedContent by remember { mutableStateOf<String?>(null) }
 
+    openedContent?.let { title ->
+        ContentDialog(title = title, onDismiss = { openedContent = null })
+    }
 
     Column(
         modifier = Modifier
@@ -118,17 +123,16 @@ fun HomeScreen(
 
             item {
                 SectionTitle("최근에 답변한 질문")
-                Crossfade(targetState = recentQuestions) { questions ->
+                Crossfade(targetState = recentResults) { results ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        questions.forEach { question ->
+                        results.forEach { result ->
                             DeleteableCardSection(
-                                content = question,
-                                isSelected = selected == question,
+                                content = result.question,
                                 onSelect = {
                                     vibrate(context)
-                                    onShowQuestion(question)
+                                    onShowQuestion(result)
                                 },
-                                onDelete = { onDeleteQuestion(question) }
+                                onDelete = { onDeleteQuestion(result.timestamp) }
                             )
                         }
                     }
@@ -141,7 +145,7 @@ fun HomeScreen(
                     contentList.forEach { (title, description) ->
                         ContentCard(title = title,
                             description = description,
-                            onClick = { Toast.makeText(context, "콘텐츠 준비중입니다.", Toast.LENGTH_SHORT).show()})
+                            onClick = { openedContent = title })
                     }
                 }
             }
@@ -205,7 +209,6 @@ fun SelectableCardSection(
 @Composable
 fun DeleteableCardSection(
     content: String,
-    isSelected: Boolean,
     onSelect: () -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
@@ -305,11 +308,46 @@ fun ContentCard(title: String, description: String, onClick: () -> Unit) {
     }
 }
 
+/** 추천 콘텐츠 내용. 모범 답변은 기기의 TTS 로 들을 수 있다. */
+@Composable
+fun ContentDialog(title: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val detail = DefaultContents.detailOf(title) ?: "콘텐츠 준비중입니다."
+    val canListen = title == DefaultContents.SAMPLE_ANSWER
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    if (canListen) {
+        DisposableEffect(Unit) {
+            var engine: TextToSpeech? = null
+            engine = TextToSpeech(context) { status ->
+                val ready = status == TextToSpeech.SUCCESS &&
+                    (engine?.setLanguage(Locale.KOREAN) ?: -1) >= TextToSpeech.LANG_AVAILABLE
+                if (ready) tts = engine
+            }
+            onDispose { engine.shutdown() }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(detail, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+        dismissButton = {
+            tts?.let { engine ->
+                TextButton(onClick = { engine.speak(detail, TextToSpeech.QUEUE_FLUSH, null, "sample") }) {
+                    Text("듣기")
+                }
+            }
+        }
+    )
+}
+
 @Preview(showBackground = true)
 @Composable
 fun HomePreview() {
     // 더미 뷰모델 객체 (기능 없음)
-    val dummyViewModel = object : HomeViewModel() {}
+    val dummyViewModel = HomeViewModel()
 
     InterviewHelperTheme {
         HomeScreen(
@@ -325,10 +363,9 @@ fun HomePreview() {
                 "모범 답변 듣기" to "다른 사람들의 실제 인터뷰 답변을 들어보세요.",
                 "AI 피드백 예시 보기" to "AI가 실제로 어떻게 피드백을 주는지 확인해보세요."
             ),
-            recentQuestions = listOf(
-                "최근에 도전한 경험은?",
-                "리더십 경험이 있나요?",
-                "협업 중 갈등을 어떻게 해결했나요?"
+            recentResults = listOf(
+                FeedbackResult(question = "최근에 도전한 경험은?", timestamp = 2),
+                FeedbackResult(question = "리더십 경험이 있나요?", timestamp = 1)
             ),
             homeViewModel = dummyViewModel,
             onDeleteQuestion = {}, // Preview에서는 빈 람다

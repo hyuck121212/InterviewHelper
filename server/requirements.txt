@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic-settings
+numpy
+torch
+librosa
+faster-whisper
+av
+openai
+transformers
