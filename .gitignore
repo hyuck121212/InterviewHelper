@@ -1,0 +1,41 @@
+# Android / Gradle
+*.iml
+.gradle/
+.kotlin/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+.idea/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# 비밀 정보 (절대 커밋하지 않음)
+app/google-services.json
+.env
+.env.*
+!.env.example
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# 데이터셋 / 녹음 / 원본 시연 영상
+/data/
+/ml/data/
+/recordings/
+*.wav
+*.m4a
+*.mp4
+ml/runs/
+
+.DS_Store
+Thumbs.db

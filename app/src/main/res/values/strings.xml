@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">InterviewHelper</string>
+    <string name="title_activity_on_boarding">OnBoardingActivity</string>
+    <string name="title_activity_home">HomeActivity</string>
+    <string name="title_activity_auth">AuthActivity</string>
+    <string name="title_activity_interview">InterviewActivity</string>
+    <string name="title_activity_result">ResultActivity</string>
+</resources>
