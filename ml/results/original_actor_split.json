@@ -1,0 +1,28 @@
+{
+  "model": "original CNN-LSTM",
+  "split": "actor",
+  "epochs": 31,
+  "folds_run": [
+    0,
+    1
+  ],
+  "accuracy_mean": 0.3354166666666667,
+  "uar_mean": 0.314453125,
+  "macro_f1_mean": 0.2992920268316209,
+  "folds": [
+    {
+      "fold": 0,
+      "accuracy16": 0.3125,
+      "accuracy": 0.35833333333333334,
+      "uar": 0.3359375,
+      "macro_f1": 0.32159736526473703
+    },
+    {
+      "fold": 1,
+      "accuracy16": 0.21666666666666667,
+      "accuracy": 0.3125,
+      "uar": 0.29296875,
+      "macro_f1": 0.27698668839850477
+    }
+  ]
+}

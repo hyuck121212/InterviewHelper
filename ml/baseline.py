@@ -50,7 +50,7 @@ class OriginalCNNLSTM(nn.Module):
         self.fc = nn.Linear(64, c)
 
     def forward(self, x):
-        x = self.cnn(x).mean(-1).permute(0, 2, 1)
+        x = self.cnn(x.contiguous(memory_format=torch.channels_last)).mean(-1).permute(0, 2, 1)
         _, (h, _) = self.lstm(x)
         return self.fc(h[-1])
 
@@ -59,6 +59,18 @@ class OriginalCNNLSTM(nn.Module):
 def predict(model, X):
     model.eval()
     return torch.cat([model(X[i : i + 64]).softmax(1) for i in range(0, len(X), 64)]).numpy()
+
+
+def summarize(args) -> None:
+    """지금까지 끝난 fold를 모아 ml/results 에 기록한다."""
+    runs = [json.loads(p.read_text()) for p in sorted(args.out.glob(f"{args.split}[0-9].json"))]
+    folds = [{"fold": r["fold"], "accuracy16": r["accuracy16"], **r["emotion8"]} for r in runs]
+    summary = {"model": "original CNN-LSTM", "split": args.split, "epochs": args.epochs, "folds_run": [f["fold"] for f in folds]}
+    for key in ("accuracy", "uar", "macro_f1"):
+        summary[f"{key}_mean"] = float(np.mean([f[key] for f in folds]))
+    out = ROOT / f"ml/results/original_{args.split}_split.json"
+    out.write_text(json.dumps({**summary, "folds": folds}, indent=2))
+    print("저장", out, summary, flush=True)
 
 
 def main() -> None:
@@ -70,6 +82,8 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--out", type=Path, default=ROOT / "ml/runs/baseline")
     args = ap.parse_args()
+    if not args.folds:  # `--folds` 만 쓰면 학습 없이 저장된 결과만 모은다
+        return summarize(args)
     if args.threads:
         torch.set_num_threads(args.threads)
     files = sorted({p.name: p for p in args.data.rglob("03-01-*.wav")}.values(), key=lambda p: p.name)
@@ -95,7 +109,7 @@ def main() -> None:
         get = lambda m: X[flat[m], var[m]].unsqueeze(1)  # noqa: E731
         Xva, Xte, tr_ids = get(va), get(te), np.flatnonzero(tr)
         yva, yte = y16[flat[va]], y16[flat[te]]
-        model = OriginalCNNLSTM(16)
+        model = OriginalCNNLSTM(16).to(memory_format=torch.channels_last)  # 계산은 같고 CPU에서 빠르다
         opt = torch.optim.Adam(model.parameters(), lr=0.003)
         best, state = -1.0, None
         for ep in range(1, args.epochs + 1):
@@ -118,6 +132,8 @@ def main() -> None:
         res = {"split": args.split, "fold": k, "accuracy16": float((p.argmax(1) == yte).mean()), "emotion8": scores(yte % 8, p8)}
         (args.out / f"{args.split}{k}.json").write_text(json.dumps(res, indent=2))
         print("RESULT", res, flush=True)
+
+    summarize(args)
 
 
 if __name__ == "__main__":

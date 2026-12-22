@@ -48,11 +48,11 @@ def collate(feats: list[torch.Tensor], train: bool) -> tuple[torch.Tensor, torch
             f = f[..., s : s + MAX_FRAMES]
         if train:  # SpecAugment
             f = f.clone()
-            for _ in range(2):
+            for _ in range(1):
                 w = int(torch.randint(0, 9, (1,)))
                 m = int(torch.randint(0, f.shape[1] - w, (1,)))
                 f[:, m : m + w] = 0
-                w = int(torch.randint(0, min(25, f.shape[-1] // 4), (1,)))
+                w = int(torch.randint(0, min(20, f.shape[-1] // 5), (1,)))
                 t = int(torch.randint(0, f.shape[-1] - w, (1,)))
                 f[..., t : t + w] = 0
         out.append(f)
@@ -91,7 +91,7 @@ def scores(y: np.ndarray, p: np.ndarray) -> dict:
     }
 
 
-def fit(data, train_idx, val_idx, epochs, seed, lr=2e-3, batch=32, log=print):
+def fit(data, train_idx, val_idx, epochs, seed, lr=3e-3, batch=24, log=print):
     torch.manual_seed(seed)
     np.random.seed(seed)
     model = CNNLSTM()
@@ -110,7 +110,7 @@ def fit(data, train_idx, val_idx, epochs, seed, lr=2e-3, batch=32, log=print):
             variants = data["features"]
             x, n = collate([variants[i][np.random.randint(len(variants[i]))] for i in ids], train=True)
             e, g = model(x, n)
-            loss = F.cross_entropy(e, emo[ids], weight=weight, label_smoothing=0.1) + 0.2 * F.cross_entropy(g, gen[ids])
+            loss = F.cross_entropy(e, emo[ids], weight=weight, label_smoothing=0.05) + 0.1 * F.cross_entropy(g, gen[ids])
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
