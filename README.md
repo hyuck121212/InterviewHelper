@@ -14,7 +14,7 @@
 
 **[▶ 시연 영상 보기 (2분 6초)](docs/demo.mp4)**: 2025년 해커톤 당시 팀이 만든 버전입니다. 감정 분석과 피드백은 당시의 원본 모델과 서버가 만든 결과이며, 서버 코드 화면과 이메일 주소는 편집했습니다.
 
-https://github.com/user-attachments/assets/10d44071-568d-44c2-9ab2-4bdc24c430d0
+https://github.com/user-attachments/assets/bbdca5c7-447f-4291-b09c-0498b5f48324
 
 ## 동작 과정
 
